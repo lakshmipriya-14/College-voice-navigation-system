@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>College Voice Navigation Prototype</title>
+    <style>
+        body { font-family: sans-serif; display: flex; flex-direction: column; align-items: center; padding: 40px; }
+        button { padding: 15px 30px; font-size: 18px; cursor: pointer; border-radius: 8px; border: none; background: #007bff; color: white; }
+        #status { margin-top: 20px; font-weight: bold; }
+        #output { margin-top: 10px; width: 80%; max-width: 600px; text-align: center; }
+    </style>
+</head>
+<body>
+    <h1>Campus Voice Navigation</h1>
+    <button onclick="startListening()">🎤 Tap to Ask a Question</button>
+    <div id="status">Idle</div>
+    <div id="output"></div>
+
+    <script>
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        const synth = window.speechSynthesis;
+
+        if (!SpeechRecognition) {
+            alert("Your browser does not support Speech Recognition. Please use Google Chrome.");
+        }
+
+        const recognition = SpeechRecognition ? new SpeechRecognition() : null;
+        let isListening = false;
+
+        function startListening() {
+            if (!recognition || isListening) {
+                return;
+            }
+            isListening = true;
+            document.getElementById('status').innerText = "Listening...";
+            recognition.start();
+        }
+
+        if (recognition) {
+            recognition.onresult = async (event) => {
+                const transcript = event.results[0][0].transcript;
+                document.getElementById('status').innerText = `You said: "${transcript}"`;
+                
+                // Query local FastAPI endpoint
+                try {
+                    const res = await fetch(`http://127.0.0.1:8000/query?q=${encodeURIComponent(transcript)}`);
+                    const data = await res.json();
+                    
+                    document.getElementById('output').innerText = data.response;
+                    speakText(data.response);
+                } catch (err) {
+                    document.getElementById('status').innerText = "Error connecting to server.";
+                }
+            };
+
+            recognition.onerror = (event) => {
+                isListening = false;
+                document.getElementById('status').innerText = `Speech error: ${event.error}`;
+            };
+
+            recognition.onend = () => {
+                isListening = false;
+                const statusEl = document.getElementById('status');
+                if (statusEl.innerText === "Listening...") {
+                    statusEl.innerText = "Idle";
+                }
+            };
+        }
+
+        function speakText(text) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            synth.speak(utterance);
+            utterance.onend = () => {
+                document.getElementById('status').innerText = "Idle";
+            };
+        }
+    </script>
+</body>
+</html>
